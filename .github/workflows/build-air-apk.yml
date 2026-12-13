@@ -20,22 +20,23 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Download HARMAN AIR SDK for Windows
+      - name: Download HARMAN AIR SDK and Gradle 8.9
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path air-sdk, bin | Out-Null
+          New-Item -ItemType Directory -Force -Path air-sdk, gradle89, bin | Out-Null
           curl.exe -L "${{ github.event.inputs.air_sdk_url }}" -o airsdk.zip
           Expand-Archive -Path airsdk.zip -DestinationPath air-sdk -Force
           Remove-Item airsdk.zip -Force
+          curl.exe -L "https://services.gradle.org/distributions/gradle-8.9-bin.zip" -o g89.zip
+          Expand-Archive -Path g89.zip -DestinationPath gradle89 -Force
+          Remove-Item g89.zip -Force
 
       - name: Compile AS3 and Package Android APK
         shell: pwsh
         run: |
+          $env:GRADLE_HOME = (Resolve-Path "gradle89\gradle-8.9").Path
+          $env:PATH = "$env:GRADLE_HOME\bin;$env:PATH"
+          gradle -version
           $adt = Get-ChildItem -Path air-sdk -Filter "adt.bat" -Recurse | Select-Object -First 1
           $sdkDir = $adt.Directory.Parent.FullName
           Write-Host "Using AIR SDK at $sdkDir"
