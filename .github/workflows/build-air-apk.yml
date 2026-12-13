@@ -35,28 +35,38 @@ jobs:
           Expand-Archive -Path "airsdk.zip" -DestinationPath "air-sdk" -Force
           Remove-Item "airsdk.zip"
 
-      - name: Compile AS3 and Package Android APK
+      - name: Compile AS3 and Build Android APK
         shell: pwsh
         run: |
           $env:GRADLE_HOME = (Resolve-Path "gradle76\gradle-7.6.4").Path
           $env:PATH = "$env:GRADLE_HOME\bin;$env:PATH"
-          gradle --version
 
           $adt = (Get-ChildItem -Path air-sdk -Filter "adt.bat" -Recurse | Select-Object -First 1).FullName
           $amxmlc = (Get-ChildItem -Path air-sdk -Filter "amxmlc.bat" -Recurse | Select-Object -First 1).FullName
-          $sdkRoot = Split-Path (Split-Path $adt -Parent) -Parent
-          Write-Host "Using AIR SDK at $sdkRoot"
 
           & $amxmlc +configname=airmobile src/Main.as -output bin/Main.swf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           Copy-Item src/Main-app.xml bin/Main-app.xml -Force
 
-          & $adt -certificate -cn SelfSigned 2048-RSA cert.p12 123456
+          & $adt -package -target android-studio AndroidStudioProject bin/Main-app.xml -platformsdk "$env:ANDROID_HOME" -C bin Main.swf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          & $adt -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 RetroPlayAirCompanion.apk bin/Main-app.xml -platformsdk "$env:ANDROID_HOME" -C bin Main.swf
+          Get-ChildItem -Path AndroidStudioProject -Filter "*.gradle" -Recurse | ForEach-Object {
+            (Get-Content $_.FullName -Raw) -replace 'jcenter\(\)', 'mavenCentral()' | Set-Content $_.FullName
+          }
+
+          Push-Location AndroidStudioProject
+          if (Test-Path "gradlew.bat") {
+            .\gradlew.bat assembleDebug --no-daemon
+          } else {
+            gradle assembleDebug --no-daemon
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+
+          $apk = Get-ChildItem -Path "AndroidStudioProject\app\build\outputs\apk" -Filter "*.apk" -Recurse | Select-Object -First 1
+          Copy-Item $apk.FullName "RetroPlayAirCompanion.apk" -Force
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
