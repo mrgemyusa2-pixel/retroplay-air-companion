@@ -35,9 +35,12 @@ jobs:
           $sdkDir = $adt.Directory.Parent.FullName
           Write-Host "Using AIR SDK at $sdkDir"
           & "$sdkDir\bin\amxmlc.bat" -configname=airmobile src/Main.as -output bin/Main.swf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item src/Main-app.xml bin/Main-app.xml
           & "$sdkDir\bin\adt.bat" -certificate -cn SelfSigned 2048-RSA cert.p12 123456
-          & "$sdkDir\bin\adt.bat" -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 -platformsdk "$env:ANDROID_HOME" RetroPlayAirCompanion.apk bin/Main-app.xml -C bin Main.swf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$sdkDir\bin\adt.bat" -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 RetroPlayAirCompanion.apk bin/Main-app.xml -platformsdk "$env:ANDROID_HOME" -C bin Main.swf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
