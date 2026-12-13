@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<application xmlns="http://ns.adobe.com/air/application/51.3">
+    <id>com.retroplay.aircompanion</id>
+    <filename>RetroPlayAirCompanion</filename>
+    <name>RetroPlay AIR Companion</name>
+    <versionNumber>0.1.0</versionNumber>
+
+    <initialWindow>
+        <content>Main.swf</content>
+        <aspectRatio>landscape</aspectRatio>
+        <autoOrients>true</autoOrients>
+        <fullScreen>true</fullScreen>
+        <visible>true</visible>
+        <renderMode>direct</renderMode>
+    </initialWindow>
+
+    <supportedProfiles>mobileDevice</supportedProfiles>
+
+    <android>
+        <buildArchitectures>armv8</buildArchitectures>
+        <manifestAdditions><![CDATA[
+            <manifest android:installLocation="auto">
+                <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+                <uses-permission android:name="android.permission.INTERNET" />
+                <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+            </manifest>
+        ]]></manifestAdditions>
+    </android>
+</application>

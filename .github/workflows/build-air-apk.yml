@@ -1,0 +1,42 @@
+name: Build AIR Companion APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      air_sdk_url:
+        description: 'Direct URL to HARMAN AIR SDK for Linux (after accepting license on airsdk.harman.com)'
+        required: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Download HARMAN AIR SDK
+        run: |
+          mkdir -p air-sdk bin
+          curl -L "${{ github.event.inputs.air_sdk_url }}" -o /tmp/airsdk.zip
+          unzip -q /tmp/airsdk.zip -d air-sdk
+          rm -f /tmp/airsdk.zip
+          chmod +x air-sdk/bin/*
+
+      - name: Compile AS3 and Package Android APK
+        run: |
+          ./air-sdk/bin/amxmlc -configname=airmobile src/Main.as -output bin/Main.swf
+          cp src/Main-app.xml bin/Main-app.xml
+          ./air-sdk/bin/adt -certificate -cn SelfSigned 2048-RSA cert.p12 123456
+          ./air-sdk/bin/adt -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 RetroPlayAirCompanion.apk bin/Main-app.xml -C bin Main.swf
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RetroPlayAirCompanion-apk
+          path: RetroPlayAirCompanion.apk
