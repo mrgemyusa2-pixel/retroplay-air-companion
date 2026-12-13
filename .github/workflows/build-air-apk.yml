@@ -20,11 +20,11 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Download Gradle 7.6.4
+      - name: Download Gradle 9.3.1
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri "https://services.gradle.org/distributions/gradle-7.6.4-bin.zip" -OutFile "gradle.zip"
-          Expand-Archive -Path "gradle.zip" -DestinationPath "gradle76" -Force
+          Invoke-WebRequest -Uri "https://services.gradle.org/distributions/gradle-9.3.1-bin.zip" -OutFile "gradle.zip"
+          Expand-Archive -Path "gradle.zip" -DestinationPath "gradle93" -Force
           Remove-Item "gradle.zip"
 
       - name: Download HARMAN AIR SDK for Windows
@@ -38,7 +38,7 @@ jobs:
       - name: Compile AS3 and Build Android APK
         shell: pwsh
         run: |
-          $env:GRADLE_HOME = (Resolve-Path "gradle76\gradle-7.6.4").Path
+          $env:GRADLE_HOME = (Resolve-Path "gradle93\gradle-9.3.1").Path
           $env:PATH = "$env:GRADLE_HOME\bin;$env:PATH"
 
           $adt = (Get-ChildItem -Path air-sdk -Filter "adt.bat" -Recurse | Select-Object -First 1).FullName
