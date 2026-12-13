@@ -13,6 +13,8 @@ package {
     import flash.events.UncaughtErrorEvent;
     import flash.geom.Rectangle;
     import flash.media.StageWebView;
+    import flash.net.URLLoader;
+    import flash.net.URLLoaderDataFormat;
     import flash.net.URLRequest;
     import flash.net.URLVariables;
     import flash.system.ApplicationDomain;
@@ -29,7 +31,6 @@ package {
         private var webView:StageWebView;
         private var swfLoader:Loader;
         private var topBarHeight:int = 72;
-        private var pendingAutoExtract:Boolean = false;
         private var fpsOptions:Array = [60, 90, 120, 144];
         private var fpsIndex:int = 2; // 120 FPS default
 
@@ -74,7 +75,6 @@ package {
             btnWeb.x = urlInput.x + urlInput.width + 8;
             btnWeb.y = 12;
             btnWeb.addEventListener(MouseEvent.CLICK, function(e:MouseEvent):void {
-                pendingAutoExtract = false;
                 openInStageWebView(urlInput.text);
             });
             addChild(btnWeb);
@@ -183,10 +183,6 @@ package {
                     if (webView.location && webView.location.indexOf("https://retroplay.local") != 0 && webView.location.indexOf("javascript:") != 0) {
                         urlInput.text = webView.location;
                         statusText.text = "تم التحميل: " + webView.location;
-                        if (pendingAutoExtract) {
-                            pendingAutoExtract = false;
-                            injectSwfExtractor();
-                        }
                     }
                 });
             }
@@ -218,14 +214,68 @@ package {
                 loadExternalSwf(swfUrl, flashVars);
             } else if (kind == "frame" && params.url) {
                 var frameUrl:String = decodeURIComponent(params.url);
-                statusText.text = "تم إيجاد إطار اللعبة، جاري فتحه لاستخراج SWF...";
-                pendingAutoExtract = true;
-                openInStageWebView(frameUrl);
+                statusText.text = "جاري قراءة كود إطار اللعبة بدون إعادة توجيه...";
+                fetchFrameHtmlAndExtractSwf(frameUrl);
             } else if (kind == "none") {
-                statusText.text = "لم يتم العثور على ملف .swf مباشر في هذه الصفحة (قد يعتمد على JS ديناميكي)";
+                statusText.text = "لم يتم العثور على ملف .swf أو إطار لعبة في هذه الصفحة";
             } else if (kind == "err") {
                 statusText.text = "خطأ استخراج: " + decodeURIComponent(params.msg || "");
             }
+        }
+
+        private function fetchFrameHtmlAndExtractSwf(frameUrl:String):void {
+            var loader:URLLoader = new URLLoader();
+            loader.dataFormat = URLLoaderDataFormat.TEXT;
+            loader.addEventListener(Event.COMPLETE, function(e:Event):void {
+                var html:String = String(loader.data);
+                var swfMatch:Array = html.match(/["']([^"'\s<>]+\.swf(?:\?[^"'\s<>]*)?)["']/i);
+                if (!swfMatch) {
+                    swfMatch = html.match(/(https?:\/\/[^"'\s<>]+\.swf(?:\?[^"'\s<>]*)?)/i);
+                }
+
+                if (swfMatch && swfMatch[1]) {
+                    var resolvedSwf:String = resolveUrl(frameUrl, swfMatch[1]);
+                    var flashVars:String = extractFlashVarsFromHtml(html);
+                    urlInput.text = resolvedSwf;
+                    loadExternalSwf(resolvedSwf, flashVars);
+                } else {
+                    statusText.text = "لم يُعثر على .swf داخل الإطار (" + frameUrl.substr(0, 60) + ")";
+                }
+            });
+            loader.addEventListener(IOErrorEvent.IO_ERROR, function(e:IOErrorEvent):void {
+                statusText.text = "خطأ قراءة الإطار: " + e.text;
+            });
+            loader.addEventListener(SecurityErrorEvent.SECURITY_ERROR, function(e:SecurityErrorEvent):void {
+                statusText.text = "خطأ أمان الإطار: " + e.text;
+            });
+            loader.load(new URLRequest(frameUrl));
+        }
+
+        private function extractFlashVarsFromHtml(html:String):String {
+            var fvMatch:Array = html.match(/flashvars["']?\s*[:=]\s*["']([^"']+)["']/i);
+            if (fvMatch && fvMatch[1]) return fvMatch[1];
+
+            var paramMatch:Array = html.match(/<param[^>]+name=["']flashvars["'][^>]+value=["']([^"']+)["']/i);
+            if (paramMatch && paramMatch[1]) return paramMatch[1];
+
+            return "";
+        }
+
+        private function resolveUrl(baseUrl:String, relUrl:String):String {
+            if (relUrl.indexOf("http://") == 0 || relUrl.indexOf("https://") == 0) {
+                return relUrl;
+            }
+            var schemeEnd:int = baseUrl.indexOf("://");
+            var hostEnd:int = baseUrl.indexOf("/", schemeEnd + 3);
+            var origin:String = hostEnd != -1 ? baseUrl.substring(0, hostEnd) : baseUrl;
+            if (relUrl.charAt(0) == "/") {
+                return origin + relUrl;
+            }
+            var qPos:int = baseUrl.indexOf("?");
+            var cleanBase:String = qPos != -1 ? baseUrl.substring(0, qPos) : baseUrl;
+            var lastSlash:int = cleanBase.lastIndexOf("/");
+            var dir:String = lastSlash > schemeEnd + 2 ? cleanBase.substring(0, lastSlash + 1) : origin + "/";
+            return dir + relUrl;
         }
 
         private function hideWebView():void {
