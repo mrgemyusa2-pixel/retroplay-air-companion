@@ -20,32 +20,42 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Download HARMAN AIR SDK and Gradle 8.9
+      - name: Download Gradle 7.6.4
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path air-sdk, gradle89, bin | Out-Null
-          curl.exe -L "${{ github.event.inputs.air_sdk_url }}" -o airsdk.zip
-          Expand-Archive -Path airsdk.zip -DestinationPath air-sdk -Force
-          Remove-Item airsdk.zip -Force
-          curl.exe -L "https://services.gradle.org/distributions/gradle-8.9-bin.zip" -o g89.zip
-          Expand-Archive -Path g89.zip -DestinationPath gradle89 -Force
-          Remove-Item g89.zip -Force
+          Invoke-WebRequest -Uri "https://services.gradle.org/distributions/gradle-7.6.4-bin.zip" -OutFile "gradle.zip"
+          Expand-Archive -Path "gradle.zip" -DestinationPath "gradle76" -Force
+          Remove-Item "gradle.zip"
+
+      - name: Download HARMAN AIR SDK for Windows
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path air-sdk, bin | Out-Null
+          Invoke-WebRequest -Uri "${{ github.event.inputs.air_sdk_url }}" -OutFile "airsdk.zip"
+          Expand-Archive -Path "airsdk.zip" -DestinationPath "air-sdk" -Force
+          Remove-Item "airsdk.zip"
 
       - name: Compile AS3 and Package Android APK
         shell: pwsh
         run: |
-          $env:GRADLE_HOME = (Resolve-Path "gradle89\gradle-8.9").Path
+          $env:GRADLE_HOME = (Resolve-Path "gradle76\gradle-7.6.4").Path
           $env:PATH = "$env:GRADLE_HOME\bin;$env:PATH"
-          gradle -version
-          $adt = Get-ChildItem -Path air-sdk -Filter "adt.bat" -Recurse | Select-Object -First 1
-          $sdkDir = $adt.Directory.Parent.FullName
-          Write-Host "Using AIR SDK at $sdkDir"
-          & "$sdkDir\bin\amxmlc.bat" +configname=airmobile src/Main.as -output bin/Main.swf
+          gradle --version
+
+          $adt = (Get-ChildItem -Path air-sdk -Filter "adt.bat" -Recurse | Select-Object -First 1).FullName
+          $amxmlc = (Get-ChildItem -Path air-sdk -Filter "amxmlc.bat" -Recurse | Select-Object -First 1).FullName
+          $sdkRoot = Split-Path (Split-Path $adt -Parent) -Parent
+          Write-Host "Using AIR SDK at $sdkRoot"
+
+          & $amxmlc +configname=airmobile src/Main.as -output bin/Main.swf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item src/Main-app.xml bin/Main-app.xml
-          & "$sdkDir\bin\adt.bat" -certificate -cn SelfSigned 2048-RSA cert.p12 123456
+
+          Copy-Item src/Main-app.xml bin/Main-app.xml -Force
+
+          & $adt -certificate -cn SelfSigned 2048-RSA cert.p12 123456
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$sdkDir\bin\adt.bat" -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 RetroPlayAirCompanion.apk bin/Main-app.xml -platformsdk "$env:ANDROID_HOME" -C bin Main.swf
+
+          & $adt -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 RetroPlayAirCompanion.apk bin/Main-app.xml -platformsdk "$env:ANDROID_HOME" -C bin Main.swf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload APK artifact
