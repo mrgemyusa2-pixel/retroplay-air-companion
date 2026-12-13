@@ -34,7 +34,7 @@ jobs:
           $adt = Get-ChildItem -Path air-sdk -Filter "adt.bat" -Recurse | Select-Object -First 1
           $sdkDir = $adt.Directory.Parent.FullName
           Write-Host "Using AIR SDK at $sdkDir"
-          & "$sdkDir\bin\amxmlc.bat" -configname=airmobile src/Main.as -output bin/Main.swf
+          & "$sdkDir\bin\amxmlc.bat" +configname=airmobile src/Main.as -output bin/Main.swf
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item src/Main-app.xml bin/Main-app.xml
           & "$sdkDir\bin\adt.bat" -certificate -cn SelfSigned 2048-RSA cert.p12 123456
