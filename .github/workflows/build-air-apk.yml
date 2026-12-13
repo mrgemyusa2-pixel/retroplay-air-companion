@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       air_sdk_url:
-        description: 'Direct URL to HARMAN AIR SDK for Linux (after accepting license on airsdk.harman.com)'
+        description: 'Direct URL to HARMAN AIR SDK for Windows'
         required: true
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,20 +20,24 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Download HARMAN AIR SDK
+      - name: Download HARMAN AIR SDK for Windows
+        shell: pwsh
         run: |
-          mkdir -p air-sdk bin
-          curl -L "${{ github.event.inputs.air_sdk_url }}" -o /tmp/airsdk.zip
-          unzip -q /tmp/airsdk.zip -d air-sdk
-          rm -f /tmp/airsdk.zip
-          chmod +x air-sdk/bin/*
+          New-Item -ItemType Directory -Force -Path air-sdk, bin | Out-Null
+          curl.exe -L "${{ github.event.inputs.air_sdk_url }}" -o airsdk.zip
+          Expand-Archive -Path airsdk.zip -DestinationPath air-sdk -Force
+          Remove-Item airsdk.zip -Force
 
       - name: Compile AS3 and Package Android APK
+        shell: pwsh
         run: |
-          ./air-sdk/bin/amxmlc -configname=airmobile src/Main.as -output bin/Main.swf
-          cp src/Main-app.xml bin/Main-app.xml
-          ./air-sdk/bin/adt -certificate -cn SelfSigned 2048-RSA cert.p12 123456
-          ./air-sdk/bin/adt -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 RetroPlayAirCompanion.apk bin/Main-app.xml -C bin Main.swf
+          $adt = Get-ChildItem -Path air-sdk -Filter "adt.bat" -Recurse | Select-Object -First 1
+          $sdkDir = $adt.Directory.Parent.FullName
+          Write-Host "Using AIR SDK at $sdkDir"
+          & "$sdkDir\bin\amxmlc.bat" -configname=airmobile src/Main.as -output bin/Main.swf
+          Copy-Item src/Main-app.xml bin/Main-app.xml
+          & "$sdkDir\bin\adt.bat" -certificate -cn SelfSigned 2048-RSA cert.p12 123456
+          & "$sdkDir\bin\adt.bat" -package -target apk-captive-runtime -storetype pkcs12 -keystore cert.p12 -storepass 123456 -platformsdk "$env:ANDROID_HOME" RetroPlayAirCompanion.apk bin/Main-app.xml -C bin Main.swf
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
